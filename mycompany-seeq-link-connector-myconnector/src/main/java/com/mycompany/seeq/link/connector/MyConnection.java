@@ -163,6 +163,19 @@ public class MyConnection implements SignalPullDatasourceConnection, ConditionPu
 
     @Override
     public void index(SyncMode syncMode) {
+        // By default, connections implementing IndexingDatasourceConnection support FULL indexing only, where all
+        // items in the datasource are indexed and items no longer emitted during the run are archived in Seeq.
+        //
+        // Starting in Seeq Link SDK 100.42.0, connectors can implement SyncModeAwareIndexingConnection instead of
+        // overriding the deprecated index(SyncMode) method to explicitly declare supported sync modes via
+        // getSupportedSyncModes() and implement indexFull() and/or indexIncremental():
+        //   - EnumSet.of(SyncMode.FULL): full indexing only (default behaviour).
+        //   - EnumSet.of(SyncMode.FULL, SyncMode.INCREMENTAL): enables both Full and Incremental index choices in
+        //     Seeq Administration; indexIncremental() indexes new or changed items without archiving omitted items.
+        //   - EnumSet.of(SyncMode.INCREMENTAL): enables a single Request Incremental Index action in Seeq
+        //     Administration (throw UnsupportedOperationException in indexFull(), and also implement
+        //     NonSchedulableIndexingConnection so scheduled FULL syncs are not dispatched).
+        //
         // An asset tree is exactly what it sounds like; a tree that describes your asset hierarchies and the
         // relationships
         // between them. This means there needs to be a starting point; a root. This example shows how to create the
