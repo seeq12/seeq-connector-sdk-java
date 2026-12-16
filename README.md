@@ -128,6 +128,56 @@ the project and still build without errors.
 Any log messages you create using the `log()` method on `ConnectorServiceV2` and `DatasourceConnectionServiceV2` will go
 to the debug console and to the `java/seeq-link-sdk-debugging-agent/build/log/jvm-debugging-agent.log` file.
 
+### Indexing Sync Modes (`SyncModeAwareIndexingConnection`)
+
+By default, an `IndexingDatasourceConnection` supports `SyncMode.FULL` only: each index run walks all metadata in the
+datasource and archives any previously indexed items that were not emitted during the run.
+
+Starting in Seeq Link SDK `100.42.0` (set `seeqLinkSDKVersion=100.42.0` or newer in `gradle.properties`), your
+connection class can implement `com.seeq.link.sdk.interfaces.SyncModeAwareIndexingConnection` instead of the deprecated
+`index(SyncMode)` method to declare which indexing sync modes it supports:
+
+- **`EnumSet.of(SyncMode.FULL)`** — Full indexing only (the default when `SyncModeAwareIndexingConnection` is not
+  implemented). Seeq Administration shows a single **Request Index** button.
+- **`EnumSet.of(SyncMode.FULL, SyncMode.INCREMENTAL)`** — Supports both full and incremental indexing. Implement full
+  discovery in `indexFull()` and new/changed-item discovery in `indexIncremental()` (incremental runs do not archive
+  omitted items). Seeq Administration offers a dropdown with **Full** and **Incremental** index options. Because
+  `getSupportedSyncModes()` is read on initialisation and again whenever a connection is reinitialised, a connection may
+  also vary its supported modes based on its configuration.
+- **`EnumSet.of(SyncMode.INCREMENTAL)`** — Incremental indexing only. Implement `indexIncremental()`, throw
+  `UnsupportedOperationException` from `indexFull()`, and also implement `NonSchedulableIndexingConnection` because
+  scheduled centralized indexing requests `SyncMode.FULL`. Seeq Administration shows a single **Request Incremental
+  Index** button when manual indexing is enabled.
+
+```java
+public class MyConnection implements SignalPullDatasourceConnection, SyncModeAwareIndexingConnection {
+    @Override
+    public Set<SyncMode> getSupportedSyncModes() {
+        return EnumSet.of(SyncMode.FULL, SyncMode.INCREMENTAL);
+    }
+
+    @Override
+    public void indexFull() throws Exception {
+        // Index all items; items not emitted during a FULL sync are archived by Seeq.
+    }
+
+    @Override
+    public void indexIncremental() throws Exception {
+        // Index only new or changed items; omitted items are not archived.
+    }
+
+    @Override
+    @Deprecated
+    public void index(SyncMode syncMode) throws Exception {
+        if (syncMode == SyncMode.INCREMENTAL) {
+            this.indexIncremental();
+        } else {
+            this.indexFull();
+        }
+    }
+}
+```
+
 ## Deploying your Connector
 
 When you are ready to deploy your connector to a test or production remote agent, execute the `build` command. A zip file will be
